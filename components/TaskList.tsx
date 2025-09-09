@@ -28,10 +28,10 @@ export default function TaskList() {
     return (
       <div className="text-center py-12">
         <h2 className="text-2xl font-bold text-gray-900 mb-4">
-          Você precisa estar logado para ver suas tarefas
+          You need to be logged in to manage tasks.
         </h2>
         <p className="text-gray-600">
-          Faça login ou crie uma conta para começar a organizar suas tarefas.
+          Please log in or create an account to start organizing your tasks.
         </p>
       </div>
     );
@@ -46,7 +46,7 @@ export default function TaskList() {
       await createTask({ text: newTask.trim() });
       setNewTask('');
     } catch (error) {
-      console.error('Erro ao criar task:', error);
+      console.error('Error creating task:', error);
     } finally {
       setIsCreating(false);
     }
@@ -59,7 +59,7 @@ export default function TaskList() {
     try {
       await updateTask({ id: taskId, isCompleted: !isCompleted });
     } catch (error) {
-      console.error('Erro ao atualizar task:', error);
+      console.error('Error updating task:', error);
     }
   };
 
@@ -67,7 +67,7 @@ export default function TaskList() {
     try {
       await removeTask({ id: taskId });
     } catch (error) {
-      console.error('Erro ao deletar task:', error);
+      console.error('Error deleting task:', error);
     }
   };
 
@@ -75,7 +75,7 @@ export default function TaskList() {
     <div className="max-w-2xl mx-auto">
       <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
         <h2 className="text-2xl font-bold text-gray-900 mb-6">
-          Olá, {clerkUser?.firstName || 'Usuário'}! 👋
+          Hello, {clerkUser?.firstName || 'Usuário'}! 👋
         </h2>
 
         <form onSubmit={handleCreateTask} className="mb-6">
@@ -93,7 +93,7 @@ export default function TaskList() {
               disabled={isCreating || !newTask.trim()}
               className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              {isCreating ? 'Criando...' : 'Adicionar'}
+              {isCreating ? 'Creating...' : 'Add'}
             </button>
           </div>
         </form>
@@ -105,8 +105,8 @@ export default function TaskList() {
             </div>
           ) : tasks.length === 0 ? (
             <div className="text-center py-8 text-gray-500">
-              <p>Nenhuma tarefa encontrada.</p>
-              <p className="text-sm">Adicione sua primeira tarefa acima!</p>
+              <p>No tasks found.</p>
+              <p className="text-sm">Add your first task above!</p>
             </div>
           ) : (
             tasks.map((task) => (
@@ -134,7 +134,7 @@ export default function TaskList() {
                 <button
                   onClick={() => handleDeleteTask(task._id)}
                   className="text-red-600 hover:text-red-800 p-1 rounded hover:bg-red-50 transition-colors"
-                  title="Deletar tarefa"
+                  title="Delete task"
                 >
                   <svg
                     className="h-4 w-4"
@@ -158,18 +158,18 @@ export default function TaskList() {
         {convexUser && (
           <div className="mt-6 pt-6 border-t border-gray-200">
             <h3 className="text-sm font-medium text-gray-500 mb-2">
-              Informações do Usuário
+              User information
             </h3>
             <div className="text-sm text-gray-600 space-y-1">
               <p>
                 <strong>Email:</strong> {convexUser.email}
               </p>
               <p>
-                <strong>Nome:</strong> {convexUser.firstName}{' '}
+                <strong>Name:</strong> {convexUser.firstName}{' '}
                 {convexUser.lastName}
               </p>
               <p>
-                <strong>Conta criada:</strong>{' '}
+                <strong>Created at:</strong>{' '}
                 {new Date(convexUser.createdAt).toLocaleDateString('pt-BR')}
               </p>
             </div>

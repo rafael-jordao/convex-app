@@ -6,10 +6,10 @@ export default function Home() {
       <div className="max-w-4xl mx-auto">
         <div className="text-center mb-12">
           <h1 className="text-4xl font-bold text-gray-900 mb-4">
-            Gerenciador de Tarefas
+            Task Manager
           </h1>
           <p className="text-xl text-gray-600">
-            Organize suas tarefas de forma simples e eficiente
+            Manage your tasks efficiently with real-time updates.
           </p>
         </div>
 
