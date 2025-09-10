@@ -1,30 +1,84 @@
 'use client';
 
-import { useSignIn, useSignUp } from '@clerk/nextjs';
+import * as React from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { useForm } from 'react-hook-form';
+import { z } from 'zod';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useSignIn, useSignUp, useAuth } from '@clerk/nextjs';
 
 interface AuthFormProps {
   mode: 'signin' | 'signup';
 }
 
+const signinSchema = z.object({
+  email: z.string().email('Informe um e-mail válido'),
+  password: z.string().min(8, 'Sua senha deve ter pelo menos 8 caracteres'),
+});
+
+const signupSchema = z.object({
+  firstName: z.string().min(1, 'Informe seu nome'),
+  lastName: z.string().min(1, 'Informe seu sobrenome'),
+  email: z.string().email('Informe um e-mail válido'),
+  password: z.string().min(8, 'Sua senha deve ter pelo menos 8 caracteres'),
+});
+
+// helper para pegar o schema certo
+const getSchema = (mode: 'signin' | 'signup') =>
+  mode === 'signin' ? signinSchema : signupSchema;
+
+type SignInForm = z.infer<typeof signinSchema>;
+type SignUpForm = z.infer<typeof signupSchema>;
+
 export default function AuthForm({ mode }: AuthFormProps) {
-  const { signIn } = useSignIn();
-  const { signUp } = useSignUp();
+  const router = useRouter();
 
-  // Debug log para verificar o mode e instâncias do Clerk
-  console.log('AuthForm mode:', mode);
-  console.log('signIn instance:', !!signIn);
-  console.log('signUp instance:', !!signUp);
+  const {
+    isLoaded: isSignInLoaded,
+    signIn,
+    setActive: setActiveFromSignIn,
+  } = useSignIn();
+  const {
+    isLoaded: isSignUpLoaded,
+    signUp,
+    setActive: setActiveFromSignUp,
+  } = useSignUp();
+  const { isSignedIn } = useAuth();
 
-  // Verificar variáveis de ambiente
-  console.log(
-    'Clerk publishable key exists:',
-    !!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
-  );
+  const [isLoading, setIsLoading] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
 
+  // Debug
+  // console.log('AuthForm mode:', mode);
+  // console.log('signIn instance:', !!signIn);
+  // console.log('signUp instance:', !!signUp);
+  // console.log(
+  //   'Clerk publishable key exists:',
+  //   !!process.env.NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY
+  // );
+
+  // RHF
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<SignInForm | SignUpForm>({
+    resolver: zodResolver(getSchema(mode)),
+    defaultValues:
+      mode === 'signin'
+        ? { email: '', password: '' }
+        : { firstName: '', lastName: '', email: '', password: '' },
+  });
+
+  // Google OAuth (mantive sua função, só protegi com isLoaded)
   const handleOAuthSignIn = async (strategy: 'oauth_google') => {
+    if (!isSignInLoaded || !isSignUpLoaded) return;
     if (!signIn || !signUp) return;
 
     try {
+      setError(null);
+      setIsLoading(true);
       if (mode === 'signin') {
         await signIn.authenticateWithRedirect({
           strategy,
@@ -38,11 +92,88 @@ export default function AuthForm({ mode }: AuthFormProps) {
           redirectUrlComplete: '/',
         });
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
-      // setError(err.errors?.[0]?.message || 'Erro ao fazer login com Google');
+      setError(err?.errors?.[0]?.message || 'Erro ao continuar com Google');
+      setIsLoading(false);
     }
   };
+
+  // Email + senha (Sign In)
+  const onSubmitSignIn = async (data: SignInForm) => {
+    if (!isSignInLoaded || !signIn) return;
+    try {
+      setError(null);
+      setIsLoading(true);
+
+      const res = await signIn.create({
+        identifier: data.email,
+        password: data.password,
+      });
+
+      // Fluxo completo (sem MFA/2FA)
+      if (res.status === 'complete') {
+        await setActiveFromSignIn!({ session: res.createdSessionId });
+        router.push('/');
+        return;
+      }
+
+      // Se cair aqui, pode ser MFA, etc. — trate conforme sua estratégia
+      setError(
+        'Autenticação requer verificação adicional. finalize o fluxo de verificação.'
+      );
+    } catch (err: any) {
+      // console.error(err);
+      setError(err?.errors?.[0]?.message || 'Não foi possível entrar');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  // Email + senha (Sign Up)
+  const onSubmitSignUp = async (data: SignUpForm) => {
+    if (!isSignUpLoaded || !signUp) return;
+    try {
+      setError(null);
+      setIsLoading(true);
+
+      const res = await signUp.create({
+        emailAddress: data.email,
+        password: data.password,
+        firstName: data.firstName,
+        lastName: data.lastName,
+      });
+
+      // Caso a sua instância NÃO exija verificação de e-mail,
+      // o Clerk pode retornar uma sessão já criada:
+      if (res.createdSessionId) {
+        await setActiveFromSignUp!({ session: res.createdSessionId });
+        router.push('/');
+        return;
+      }
+
+      // Fluxo padrão: preparar verificação por e-mail e ir para a tela de código
+      await signUp.prepareEmailAddressVerification({ strategy: 'email_code' });
+      router.push('/verify-email'); // implemente essa página
+    } catch (err: any) {
+      console.error(err);
+      setError(err?.errors?.[0]?.message || 'Não foi possível criar sua conta');
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const onSubmit = handleSubmit((values) => {
+    if (mode === 'signin') {
+      return onSubmitSignIn(values as SignInForm);
+    }
+    return onSubmitSignUp(values as SignUpForm);
+  });
+
+  // Se já está logado, opcionalmente redireciona
+  React.useEffect(() => {
+    if (isSignedIn) router.push('/');
+  }, [isSignedIn, router]);
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-blue-50 to-indigo-100 py-12 px-4 sm:px-6 lg:px-8">
@@ -59,13 +190,13 @@ export default function AuthForm({ mode }: AuthFormProps) {
             </p>
           </div>
 
-          {/* <ClerkDebug /> */}
           <button
             type="button"
             onClick={() => handleOAuthSignIn('oauth_google')}
-            className="w-full flex justify-center items-center gap-3 py-3 px-4 border border-gray-300 rounded-lg text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors"
+            disabled={isLoading || !isSignInLoaded || !isSignUpLoaded}
+            className="w-full flex justify-center items-center gap-3 py-3 px-4 border border-gray-300 rounded-lg text-gray-700 bg-white hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-indigo-500 transition-colors disabled:opacity-50"
           >
-            <svg className="w-5 h-5" viewBox="0 0 24 24">
+            <svg className="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
               <path
                 fill="currentColor"
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -88,10 +219,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
               : 'Create Account with Google'}
           </button>
 
-          {/* <form
-            onSubmit={mode === 'signin' ? handleSignIn : handleSignUp}
-            className="mt-8 space-y-6"
-          >
+          <form onSubmit={onSubmit} className="mt-8 space-y-6">
             <div className="relative">
               <div className="absolute inset-0 flex items-center">
                 <div className="w-full border-t border-gray-300" />
@@ -100,6 +228,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 <span className="px-2 bg-white text-gray-500">ou</span>
               </div>
             </div>
+
             {mode === 'signup' && (
               <div className="grid grid-cols-2 gap-4">
                 <div>
@@ -111,14 +240,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
                   </label>
                   <input
                     id="firstName"
-                    name="firstName"
                     type="text"
-                    required
-                    value={formData.firstName}
-                    onChange={handleInputChange}
-                    className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                    {...register('firstName')}
+                    className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                     placeholder="João"
                   />
+                  {'firstName' in errors && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {(errors as any).firstName?.message}
+                    </p>
+                  )}
                 </div>
                 <div>
                   <label
@@ -129,14 +260,16 @@ export default function AuthForm({ mode }: AuthFormProps) {
                   </label>
                   <input
                     id="lastName"
-                    name="lastName"
                     type="text"
-                    required
-                    value={formData.lastName}
-                    onChange={handleInputChange}
-                    className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                    {...register('lastName')}
+                    className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                     placeholder="Silva"
                   />
+                  {'lastName' in errors && (
+                    <p className="mt-1 text-xs text-red-600">
+                      {(errors as any).lastName?.message}
+                    </p>
+                  )}
                 </div>
               </div>
             )}
@@ -150,15 +283,17 @@ export default function AuthForm({ mode }: AuthFormProps) {
               </label>
               <input
                 id="email"
-                name="email"
                 type="email"
                 autoComplete="email"
-                required
-                value={formData.email}
-                onChange={handleInputChange}
-                className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                {...register('email')}
+                className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                 placeholder="seu@email.com"
               />
+              {errors.email && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.email.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -170,17 +305,19 @@ export default function AuthForm({ mode }: AuthFormProps) {
               </label>
               <input
                 id="password"
-                name="password"
                 type="password"
                 autoComplete={
                   mode === 'signin' ? 'current-password' : 'new-password'
                 }
-                required
-                value={formData.password}
-                onChange={handleInputChange}
-                className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 focus:z-10 sm:text-sm"
+                {...register('password')}
+                className="appearance-none relative block w-full px-3 py-3 border border-gray-300 placeholder-gray-500 text-gray-900 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm"
                 placeholder="••••••••"
               />
+              {errors.password && (
+                <p className="mt-1 text-xs text-red-600">
+                  {errors.password.message}
+                </p>
+              )}
               {mode === 'signup' && (
                 <p className="mt-1 text-xs text-gray-500">
                   Mínimo de 8 caracteres
@@ -196,8 +333,8 @@ export default function AuthForm({ mode }: AuthFormProps) {
 
             <button
               type="submit"
-              disabled={isLoading}
-              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              disabled={isLoading || !isSignInLoaded || !isSignUpLoaded}
+              className="group relative w-full flex justify-center py-3 px-4 border border-transparent text-sm font-medium rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {isLoading
                 ? mode === 'signin'
@@ -221,7 +358,7 @@ export default function AuthForm({ mode }: AuthFormProps) {
                 </Link>
               </p>
             </div>
-          </form> */}
+          </form>
         </div>
       </div>
     </div>

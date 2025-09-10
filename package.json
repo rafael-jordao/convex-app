@@ -10,11 +10,14 @@
   },
   "dependencies": {
     "@clerk/nextjs": "^6.31.10",
+    "@hookform/resolvers": "^5.2.1",
     "convex": "^1.26.2",
     "next": "15.5.2",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "svix": "^1.76.1"
+    "react-hook-form": "^7.62.0",
+    "svix": "^1.76.1",
+    "zod": "^4.1.5"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3",
