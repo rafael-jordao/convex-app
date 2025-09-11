@@ -114,7 +114,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
       // Fluxo completo (sem MFA/2FA)
       if (res.status === 'complete') {
         await setActiveFromSignIn!({ session: res.createdSessionId });
-        router.push('/');
+
+        // Forçar uma pequena pausa para garantir que o estado seja atualizado
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        // Usar window.location para garantir atualização completa
+        window.location.href = '/';
         return;
       }
 
@@ -148,7 +153,12 @@ export default function AuthForm({ mode }: AuthFormProps) {
       // o Clerk pode retornar uma sessão já criada:
       if (res.createdSessionId) {
         await setActiveFromSignUp!({ session: res.createdSessionId });
-        router.push('/');
+
+        // Forçar uma pequena pausa para garantir que o estado seja atualizado
+        await new Promise((resolve) => setTimeout(resolve, 100));
+
+        // Usar window.location para garantir atualização completa
+        window.location.href = '/';
         return;
       }
 
@@ -338,23 +348,23 @@ export default function AuthForm({ mode }: AuthFormProps) {
             >
               {isLoading
                 ? mode === 'signin'
-                  ? 'Entrando...'
-                  : 'Criando conta...'
+                  ? 'Loading...'
+                  : 'Creating account...'
                 : mode === 'signin'
-                ? 'Entrar'
-                : 'Criar conta'}
+                ? 'Sign In'
+                : 'Sign Up'}
             </button>
 
             <div className="text-center">
               <p className="text-sm text-gray-600">
                 {mode === 'signin'
-                  ? 'Não tem uma conta? '
-                  : 'Já tem uma conta? '}
+                  ? "Don't have an account? "
+                  : 'Already have an account? '}
                 <Link
                   href={mode === 'signin' ? '/sign-up' : '/sign-in'}
                   className="font-medium text-indigo-600 hover:text-indigo-500 transition-colors"
                 >
-                  {mode === 'signin' ? 'Crie uma agora' : 'Entre aqui'}
+                  {mode === 'signin' ? 'Create one now' : 'Sign in here'}
                 </Link>
               </p>
             </div>

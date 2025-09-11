@@ -84,7 +84,7 @@ export default function TaskList() {
               type="text"
               value={newTask}
               onChange={(e) => setNewTask(e.target.value)}
-              placeholder="Adicionar nova tarefa..."
+              placeholder="Add new task..."
               className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 text-gray-900 focus:ring-indigo-500 focus:border-indigo-500"
               disabled={isCreating}
             />
