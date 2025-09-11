@@ -1,20 +1,37 @@
 'use client';
 
-import { useState } from 'react';
-import { useMutation, useQuery } from 'convex/react';
+import { useState, useMemo } from 'react';
+import { useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
 import { useCurrentUser } from '@/hooks/useCurrentUser';
-import { Id } from '@/convex/_generated/dataModel';
+import TaskForm from './TaskForm';
+import TaskFilters from './TaskFilters';
+import TaskItem from './TaskItem';
 
 export default function TaskList() {
   const { isAuthenticated, isLoaded, clerkUser, convexUser } = useCurrentUser();
-  const [newTask, setNewTask] = useState('');
-  const [isCreating, setIsCreating] = useState(false);
+  const [filters, setFilters] = useState({
+    search: '',
+    category: '',
+    priority: '',
+    completed: '',
+  });
 
-  const tasks = useQuery(api.tasks.get);
-  const createTask = useMutation(api.tasks.create);
-  const updateTask = useMutation(api.tasks.update);
-  const removeTask = useMutation(api.tasks.remove);
+  // Convert filters for API
+  const apiFilters = useMemo(() => {
+    const result: any = {};
+
+    if (filters.search) result.search = filters.search;
+    if (filters.category) result.category = filters.category;
+    if (filters.priority)
+      result.priority = filters.priority as 'low' | 'medium' | 'high';
+    if (filters.completed) result.completed = filters.completed === 'true';
+
+    return result;
+  }, [filters]);
+
+  const tasks = useQuery(api.tasks.get, apiFilters);
+  const upcomingTasks = useQuery(api.tasks.getUpcoming, { days: 3 });
 
   if (!isLoaded) {
     return (
@@ -37,145 +54,141 @@ export default function TaskList() {
     );
   }
 
-  const handleCreateTask = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newTask.trim()) return;
-
-    setIsCreating(true);
-    try {
-      await createTask({ text: newTask.trim() });
-      setNewTask('');
-    } catch (error) {
-      console.error('Error creating task:', error);
-    } finally {
-      setIsCreating(false);
-    }
+  const handleFiltersChange = (newFilters: any) => {
+    setFilters(newFilters);
   };
 
-  const handleToggleComplete = async (
-    taskId: Id<'tasks'>,
-    isCompleted: boolean
-  ) => {
-    try {
-      await updateTask({ id: taskId, isCompleted: !isCompleted });
-    } catch (error) {
-      console.error('Error updating task:', error);
-    }
-  };
-
-  const handleDeleteTask = async (taskId: Id<'tasks'>) => {
-    try {
-      await removeTask({ id: taskId });
-    } catch (error) {
-      console.error('Error deleting task:', error);
-    }
-  };
+  const tasksToShow = tasks || [];
+  const pendingTasks = tasksToShow.filter((task) => !task.isCompleted);
+  const completedTasks = tasksToShow.filter((task) => task.isCompleted);
 
   return (
-    <div className="max-w-2xl mx-auto">
+    <div className="max-w-6xl mx-auto">
+      {/* Header */}
       <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
-        <h2 className="text-2xl font-bold text-gray-900 mb-6">
+        <h2 className="text-2xl font-bold text-gray-900 mb-2">
           Hello, {clerkUser?.firstName || 'Usuário'}! 👋
         </h2>
-
-        <form onSubmit={handleCreateTask} className="mb-6">
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={newTask}
-              onChange={(e) => setNewTask(e.target.value)}
-              placeholder="Add new task..."
-              className="flex-1 px-4 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 text-gray-900 focus:ring-indigo-500 focus:border-indigo-500"
-              disabled={isCreating}
-            />
-            <button
-              type="submit"
-              disabled={isCreating || !newTask.trim()}
-              className="px-6 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              {isCreating ? 'Creating...' : 'Add'}
-            </button>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-gray-600">
+          <div className="bg-blue-50 p-3 rounded-lg">
+            <div className="font-medium text-blue-900">Total Tasks</div>
+            <div className="text-2xl font-bold text-blue-700">
+              {tasksToShow.length}
+            </div>
           </div>
-        </form>
+          <div className="bg-yellow-50 p-3 rounded-lg">
+            <div className="font-medium text-yellow-900">Pending</div>
+            <div className="text-2xl font-bold text-yellow-700">
+              {pendingTasks.length}
+            </div>
+          </div>
+          <div className="bg-green-50 p-3 rounded-lg">
+            <div className="font-medium text-green-900">Completed</div>
+            <div className="text-2xl font-bold text-green-700">
+              {completedTasks.length}
+            </div>
+          </div>
+        </div>
+      </div>
 
-        <div className="space-y-2">
-          {tasks === undefined ? (
-            <div className="text-center py-4">
-              <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600 mx-auto"></div>
-            </div>
-          ) : tasks.length === 0 ? (
-            <div className="text-center py-8 text-gray-500">
-              <p>No tasks found.</p>
-              <p className="text-sm">Add your first task above!</p>
-            </div>
-          ) : (
-            tasks.map((task) => (
-              <div
-                key={task._id}
-                className="flex items-center gap-3 p-3 border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
-              >
-                <input
-                  type="checkbox"
-                  checked={task.isCompleted}
-                  onChange={() =>
-                    handleToggleComplete(task._id, task.isCompleted)
-                  }
-                  className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-                />
-                <span
-                  className={`flex-1 ${
-                    task.isCompleted
-                      ? 'text-gray-500 line-through'
-                      : 'text-gray-900'
-                  }`}
-                >
-                  {task.text}
-                </span>
-                <button
-                  onClick={() => handleDeleteTask(task._id)}
-                  className="text-red-600 hover:text-red-800 p-1 rounded hover:bg-red-50 transition-colors"
-                  title="Delete task"
-                >
-                  <svg
-                    className="h-4 w-4"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                    />
-                  </svg>
-                </button>
+      {/* Upcoming Tasks Alert */}
+      {upcomingTasks && upcomingTasks.length > 0 && (
+        <div className="bg-orange-50 border border-orange-200 rounded-lg p-4 mb-6">
+          <h3 className="font-medium text-orange-900 mb-2">
+            📅 Upcoming Tasks (Next 3 days)
+          </h3>
+          <div className="space-y-1">
+            {upcomingTasks.slice(0, 3).map((task) => (
+              <div key={task._id} className="text-sm text-orange-800">
+                • {task.text} -{' '}
+                {task.dueDate &&
+                  new Date(task.dueDate).toLocaleDateString('pt-BR')}
               </div>
-            ))
-          )}
+            ))}
+            {upcomingTasks.length > 3 && (
+              <div className="text-sm text-orange-600">
+                ...and {upcomingTasks.length - 3} more
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Task Form */}
+      <div className="bg-white rounded-lg shadow-lg p-6 mb-6">
+        <h3 className="text-lg font-medium text-gray-900 mb-4">Add New Task</h3>
+        <TaskForm />
+      </div>
+
+      {/* Filters */}
+      <TaskFilters onFiltersChange={handleFiltersChange} />
+
+      {/* Task Lists */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        {/* Pending Tasks */}
+        <div className="bg-white rounded-lg shadow-lg p-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-4">
+            Pending Tasks ({pendingTasks.length})
+          </h3>
+          <div className="space-y-3">
+            {tasks === undefined ? (
+              <div className="text-center py-4">
+                <div className="animate-spin rounded-full h-6 w-6 border-b-2 border-indigo-600 mx-auto"></div>
+              </div>
+            ) : pendingTasks.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                <p>No pending tasks found.</p>
+                <p className="text-sm">All caught up! 🎉</p>
+              </div>
+            ) : (
+              pendingTasks.map((task) => (
+                <TaskItem key={task._id} task={task} />
+              ))
+            )}
+          </div>
         </div>
 
-        {convexUser && (
-          <div className="mt-6 pt-6 border-t border-gray-200">
-            <h3 className="text-sm font-medium text-gray-500 mb-2">
-              User information
-            </h3>
-            <div className="text-sm text-gray-600 space-y-1">
-              <p>
-                <strong>Email:</strong> {convexUser.email}
-              </p>
-              <p>
-                <strong>Name:</strong> {convexUser.firstName}{' '}
-                {convexUser.lastName}
-              </p>
-              <p>
-                <strong>Created at:</strong>{' '}
-                {new Date(convexUser.createdAt).toLocaleDateString('pt-BR')}
-              </p>
+        {/* Completed Tasks */}
+        <div className="bg-white rounded-lg shadow-lg p-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-4">
+            Completed Tasks ({completedTasks.length})
+          </h3>
+          <div className="space-y-3">
+            {completedTasks.length === 0 ? (
+              <div className="text-center py-8 text-gray-500">
+                <p>No completed tasks yet.</p>
+                <p className="text-sm">Complete some tasks to see them here!</p>
+              </div>
+            ) : (
+              completedTasks.map((task) => (
+                <TaskItem key={task._id} task={task} />
+              ))
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* User Info */}
+      {convexUser && (
+        <div className="mt-6 bg-white rounded-lg shadow-lg p-6">
+          <h3 className="text-lg font-medium text-gray-900 mb-4">
+            User Information
+          </h3>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm text-gray-600">
+            <div>
+              <strong>Email:</strong> {convexUser.email}
+            </div>
+            <div>
+              <strong>Name:</strong> {convexUser.firstName}{' '}
+              {convexUser.lastName}
+            </div>
+            <div>
+              <strong>Member since:</strong>{' '}
+              {new Date(convexUser.createdAt).toLocaleDateString('pt-BR')}
             </div>
           </div>
-        )}
-      </div>
+        </div>
+      )}
     </div>
   );
 }
