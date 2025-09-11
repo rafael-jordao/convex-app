@@ -3,12 +3,14 @@
 import { useState } from 'react';
 import { useMutation, useQuery } from 'convex/react';
 import { api } from '@/convex/_generated/api';
+import { Id } from '@/convex/_generated/dataModel';
 
 interface TaskFormProps {
   onTaskCreated?: () => void;
+  teamId?: Id<'teams'> | null;
 }
 
-export default function TaskForm({ onTaskCreated }: TaskFormProps) {
+export default function TaskForm({ onTaskCreated, teamId }: TaskFormProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [formData, setFormData] = useState({
     text: '',
@@ -16,11 +18,16 @@ export default function TaskForm({ onTaskCreated }: TaskFormProps) {
     priority: 'medium' as 'low' | 'medium' | 'high',
     description: '',
     dueDate: '',
+    assignedTo: '',
   });
   const [isCreating, setIsCreating] = useState(false);
 
   const createTask = useMutation(api.tasks.create);
   const categories = useQuery(api.tasks.getCategories);
+  const teamMembers = useQuery(
+    api.teamMembers.getTeamMembers,
+    teamId ? { teamId } : 'skip'
+  );
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,6 +52,15 @@ export default function TaskForm({ onTaskCreated }: TaskFormProps) {
         taskData.dueDate = new Date(formData.dueDate).getTime();
       }
 
+      // Adicionar dados de team se aplicável
+      if (teamId) {
+        taskData.teamId = teamId;
+
+        if (formData.assignedTo) {
+          taskData.assignedTo = formData.assignedTo as Id<'users'>;
+        }
+      }
+
       await createTask(taskData);
 
       // Reset form
@@ -54,6 +70,7 @@ export default function TaskForm({ onTaskCreated }: TaskFormProps) {
         priority: 'medium',
         description: '',
         dueDate: '',
+        assignedTo: '',
       });
 
       if (onTaskCreated) {
@@ -179,21 +196,50 @@ export default function TaskForm({ onTaskCreated }: TaskFormProps) {
               </div>
             </div>
 
-            <div>
-              <label
-                htmlFor="dueDate"
-                className="block text-sm font-medium text-gray-700 mb-1"
-              >
-                Due Date
-              </label>
-              <input
-                type="datetime-local"
-                id="dueDate"
-                name="dueDate"
-                value={formData.dueDate}
-                onChange={handleInputChange}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 text-gray-900 focus:ring-indigo-500 focus:border-indigo-500"
-              />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="dueDate"
+                  className="block text-sm font-medium text-gray-700 mb-1"
+                >
+                  Due Date
+                </label>
+                <input
+                  type="datetime-local"
+                  id="dueDate"
+                  name="dueDate"
+                  value={formData.dueDate}
+                  onChange={handleInputChange}
+                  className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 text-gray-900 focus:ring-indigo-500 focus:border-indigo-500"
+                />
+              </div>
+
+              {/* Assign To - apenas para tasks de time */}
+              {teamId && (
+                <div>
+                  <label
+                    htmlFor="assignedTo"
+                    className="block text-sm font-medium text-gray-700 mb-1"
+                  >
+                    Assign To
+                  </label>
+                  <select
+                    id="assignedTo"
+                    name="assignedTo"
+                    value={formData.assignedTo}
+                    onChange={handleInputChange}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 text-gray-900 focus:ring-indigo-500 focus:border-indigo-500"
+                  >
+                    <option value="">Unassigned</option>
+                    {teamMembers?.map((member) => (
+                      <option key={member.userId} value={member.userId}>
+                        {member.user?.firstName} {member.user?.lastName} (
+                        {member.user?.email})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             <div>
