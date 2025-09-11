@@ -121,7 +121,7 @@ export default function VerifyEmailPage() {
           disabled={!isLoaded}
           {...register('code')}
           onChange={handleChange}
-          className="w-full border border-gray-300 rounded-lg px-3 py-3 tracking-[0.5em] text-center text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100"
+          className="w-full border text-gray-900 border-gray-300 rounded-lg px-3 py-3 tracking-[0.5em] text-center text-lg focus:outline-none focus:ring-2 focus:ring-indigo-500 disabled:bg-gray-100"
         />
         {errors.code && (
           <p className="text-red-600 text-sm mt-2">{errors.code.message}</p>
